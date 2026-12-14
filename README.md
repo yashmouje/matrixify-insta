@@ -82,11 +82,15 @@ Also:
 ## Install
 
 ```bash
-git clone <this repo> matrixify && cd matrixify
+git clone https://github.com/yashmouje/matrixify-insta.git && cd matrixify-insta
 less setup.sh docker-compose.yml Caddyfile   # read it first (see above)
 ./setup.sh                              # Tailscale-only (recommended)
-./setup.sh --public matrix.example.com  # public, via Caddy + Let's Encrypt
+./setup.sh --public matrix.example.com  # public, via Caddy + Let's Encrypt (experimental)
 ```
+
+> [!NOTE]
+> **Public mode is experimental.** Its configs are validated, but it hasn't been run end to end
+> with a real domain yet. Tailscale mode is the tested path.
 
 Options: `--dir`, `--server-name`, `--user`, `--port`, `--ig-image`, `--no-serve`, `--public` (`./setup.sh --help`).
 
