@@ -1,5 +1,11 @@
 # matrixify
 
+![status: experimental](https://img.shields.io/badge/status-experimental-orange)
+
+> [!WARNING]
+> **Experimental.** This is a personal hobby project, tested on a single setup. Expect rough
+> edges and breaking changes, and don't rely on it for anything important.
+
 Your Instagram DMs in any Matrix app (Element, FluffyChat, Cinny, …), served from a
 Matrix homeserver **you** run, reachable **only over your Tailscale network**.
 
