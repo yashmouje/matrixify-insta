@@ -8,3 +8,10 @@ instagram/
 *.yaml
 !docker-compose.yml
 caddy/
+.env.*
+*.db
+*.key
+*.pem
+*.log
+media_store/
+.DS_Store

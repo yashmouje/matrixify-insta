@@ -2,6 +2,7 @@
 # matrixify: a private Matrix homeserver + Instagram bridge, reachable only over Tailscale.
 # Run on the server (Linux with Docker + Tailscale). See README.md.
 set -euo pipefail
+umask 077   # everything this script creates is private to its owner
 
 DIR="$HOME/matrix"
 SERVER_NAME=""
@@ -10,7 +11,7 @@ PORT=8008
 SERVE=1
 PUBLIC=0
 IG_IMAGE="dock.mau.dev/mautrix/meta:ig-v26.11"
-SYNAPSE_IMAGE="matrixdotorg/synapse:latest"
+SYNAPSE_IMAGE="matrixdotorg/synapse:v1.167.0"
 
 usage() {
   cat <<EOF
@@ -70,6 +71,7 @@ fi
 
 say "Installing to $DIR as server '$SERVER_NAME', admin @$MX_USER:$SERVER_NAME"
 mkdir -p "$DIR"/{synapse,postgres,instagram}
+chmod 700 "$DIR"
 cp "$HERE/docker-compose.yml" "$DIR/"
 if [[ $PUBLIC -eq 1 ]]; then cp "$HERE/Caddyfile" "$DIR/"; mkdir -p "$DIR"/caddy/{data,config}; fi
 cd "$DIR"
@@ -177,7 +179,8 @@ $SUDO test -f instagram/registration.yaml || die "bridge didn't generate registr
 OWNER="$($SUDO stat -c %u:%g synapse/homeserver.yaml)"
 $SUDO cp instagram/registration.yaml synapse/instagram-registration.yaml
 $SUDO chown "$OWNER" synapse/instagram-registration.yaml synapse/doublepuppet.yaml
-$SUDO chmod 600 synapse/instagram-registration.yaml synapse/doublepuppet.yaml
+$SUDO sh -c 'chmod 600 synapse/instagram-registration.yaml synapse/doublepuppet.yaml \
+  synapse/homeserver.yaml synapse/*.signing.key instagram/config.yaml instagram/registration.yaml'
 
 # ---- start -----------------------------------------------------------------
 say "Starting Postgres"
@@ -194,7 +197,7 @@ curl -fs "http://127.0.0.1:$PORT/_matrix/client/versions" >/dev/null || die "Syn
 say "Creating admin user @$MX_USER:$SERVER_NAME"
 MXPW="$(openssl rand -base64 18 | tr -d '/+=')"
 $DC exec -T synapse register_new_matrix_user -c /data/homeserver.yaml -u "$MX_USER" -p "$MXPW" -a http://localhost:8008 >/dev/null
-umask 077; echo "$MXPW" > admin-password
+echo "$MXPW" > admin-password
 
 # ---- expose over Tailscale -------------------------------------------------
 SERVED=0

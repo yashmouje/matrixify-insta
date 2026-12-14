@@ -15,7 +15,7 @@ services:
       retries: 20
 
   synapse:
-    image: ${SYNAPSE_IMAGE:-matrixdotorg/synapse:latest}
+    image: ${SYNAPSE_IMAGE:-matrixdotorg/synapse:v1.167.0}
     restart: unless-stopped
     depends_on:
       postgres:
