@@ -7,7 +7,6 @@ instagram/
 *.signing.key
 *.yaml
 !docker-compose.yml
-caddy/
 .env.*
 *.db
 *.key

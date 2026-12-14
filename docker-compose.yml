@@ -33,20 +33,3 @@ services:
     volumes:
       - ./instagram:/data
 
-  # only started in --public mode (COMPOSE_PROFILES=public)
-  caddy:
-    image: caddy:2-alpine
-    profiles: ["public"]
-    restart: unless-stopped
-    depends_on:
-      - synapse
-    environment:
-      DOMAIN: ${SERVER_NAME}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./caddy/data:/data
-      - ./caddy/config:/config

@@ -14,8 +14,7 @@ One script sets up:
 - **Synapse** (Matrix homeserver) + **Postgres**, in Docker
 - **mautrix-instagram**, the open-source Instagram bridge from [mautrix](https://github.com/mautrix/meta)
   (the new Go bridge introduced in July 2026, not the archived Python one)
-- **Tailscale Serve** for HTTPS, with no public ports, no domain and no federation (default),
-  **or** a public domain with **Caddy** for automatic HTTPS (`--public`)
+- **Tailscale Serve** for HTTPS, with no public ports, no domain and no federation
 
 > [!CAUTION]
 > **Read [Disclaimer & risks](#disclaimer--risks) before using this.** The bridge logs into
@@ -25,39 +24,31 @@ One script sets up:
 
 ---
 
-## Tailscale or public?
+## Why Tailscale-only?
 
-| | **Tailscale (default)** | **Public (`--public your.domain`)** |
-|---|---|---|
-| Who can reach the server | Only devices on your tailnet | Anyone on the internet (still needs your password) |
-| Open ports | None | 80 and 443 |
-| Needs | Tailscale on every device you chat from | A domain + DNS A record, firewall changes |
-| Attack surface | Tiny | Real: bots will scan and probe it |
-| Push notifications | May be delayed/unreliable | Work normally |
-| Recommended for | Almost everyone | People comfortable running a public server |
+The server is never on the public internet: no open ports, no login page for bots to find, no
+domain or certificates to manage. Only devices on your tailnet can reach it. Federation is **off**.
+This is a personal bridge server, not a public Matrix server.
 
-**If you aren't sure, use Tailscale.** Public mode puts a login page on the internet, so a weak
-password, a missed update or a misconfiguration becomes everyone's problem, not just yours.
-Federation stays **off** in both modes. This is a personal bridge server, not a public Matrix server.
+The catch: every device you chat from needs Tailscale running, and push notifications may be
+delayed or unreliable. A public mode was considered and deliberately left out. If you want
+your server on the internet, you're on your own and should harden it properly.
 
 ## Requirements
 
 - A Linux server (tested on Ubuntu 26.04 arm64; a free Oracle Cloud ARM instance works)
 - Docker with the Compose v2 plugin (`sudo apt install docker.io docker-compose-v2`)
-- **Tailscale mode:** Tailscale, logged in, with **MagicDNS** and **HTTPS certificates / Serve**
-  enabled for your tailnet ([admin console → DNS](https://login.tailscale.com/admin/dns))
-- **Public mode:** a domain with an A record pointing at the server, and TCP 80 + TCP/UDP 443
-  allowed in your cloud firewall (the script prints the steps)
+- Tailscale, logged in, with **MagicDNS** and **HTTPS certificates / Serve** enabled for your
+  tailnet ([admin console → DNS](https://login.tailscale.com/admin/dns))
+- `sudo` access, `python3`, `openssl`, `curl`
+- Each device you chat from must be on your tailnet
 
 > [!WARNING]
 > **Docker skips your server's own firewall.** A port Docker publishes on `0.0.0.0` (e.g.
 > `"3001:3001"`) usually goes **around** `iptables`/`ufw` INPUT rules, so your **cloud firewall**
-> (OCI security list, AWS security group, …) is often the only thing protecting it. Before you open
-> 80/443 or loosen the cloud firewall, run `sudo docker ps` and check for **other** containers
-> published on `0.0.0.0`. Bind them to `127.0.0.1` or your Tailscale IP, or they become public too.
-> This repo only publishes Synapse on `127.0.0.1`.
-- `sudo` access, `python3`, `openssl`, `curl`
-- Tailscale mode: each device you chat from must be on your tailnet
+> (OCI security list, AWS security group, …) is often the only thing protecting it. Run
+> `sudo docker ps` and check for **other** containers published on `0.0.0.0`. Bind them to
+> `127.0.0.1` or your Tailscale IP. This repo only publishes Synapse on `127.0.0.1`.
 
 ## Read the code before you run it
 
@@ -70,9 +61,8 @@ It's small on purpose, so a review takes about 10 minutes:
 
 | File | What to check |
 |---|---|
-| `setup.sh` | Every command it runs with `sudo`; that it only writes inside `--dir`; that nothing is sent anywhere except the image pulls (Docker Hub, `dock.mau.dev`) and, in public mode, one IP lookup (`ifconfig.me`) |
-| `docker-compose.yml` | Which images run, which ports get published (only `127.0.0.1:8008`, plus 80/443 in public mode) |
-| `Caddyfile` | Public mode only: that only `/_matrix/*` and `/_synapse/client/*` get proxied |
+| `setup.sh` | Every command it runs with `sudo`; that it only writes inside `--dir`; that nothing is sent anywhere except the image pulls (Docker Hub, `dock.mau.dev`) |
+| `docker-compose.yml` | Which images run, which ports get published (only `127.0.0.1:8008`) |
 
 Also:
 
@@ -89,24 +79,19 @@ Also:
 
 ```bash
 git clone https://github.com/yashmouje/matrixify-insta.git && cd matrixify-insta
-less setup.sh docker-compose.yml Caddyfile   # read it first (see above)
-./setup.sh                              # Tailscale-only (recommended)
-./setup.sh --public matrix.example.com  # public, via Caddy + Let's Encrypt (experimental)
+less setup.sh docker-compose.yml   # read it first (see above)
+./setup.sh
 ```
 
-> [!NOTE]
-> **Public mode is experimental.** Its configs are validated, but it hasn't been run end to end
-> with a real domain yet. Tailscale mode is the tested path.
+Options: `--dir`, `--server-name`, `--user`, `--port`, `--ig-image`, `--no-serve` (`./setup.sh --help`).
 
-Options: `--dir`, `--server-name`, `--user`, `--port`, `--ig-image`, `--no-serve`, `--public` (`./setup.sh --help`).
-
-When it finishes it prints your homeserver URL (`https://<machine>.<tailnet>.ts.net`, or your domain). Your
+When it finishes it prints your homeserver URL (`https://<machine>.<tailnet>.ts.net`). Your
 password is saved in `~/matrix/admin-password`.
 
 ## Connect Instagram
 
-1. In a Matrix client (on a tailnet device, in Tailscale mode), sign in with **custom homeserver**
-   `https://<machine>.<tailnet>.ts.net` (or `https://your.domain`), using your username and the password from `admin-password`.
+1. In a Matrix client on a tailnet device, sign in with **custom homeserver**
+   `https://<machine>.<tailnet>.ts.net`, using your username and the password from `admin-password`.
    **Change the password straight away** in Settings → Account.
 2. **Open the Instagram app on your phone** so you can approve "Was this you?" prompts.
 3. Start a chat with `@instagrambot:<your server name>` and send `login instagram`.
@@ -175,8 +160,8 @@ Instagram changes often, and the bridge breaks when it does. Keeping the image c
 **Back up** `~/matrix` (especially `synapse/*.signing.key`, `postgres/`, `.env`). Losing it means
 losing your chat history and encryption keys on the server.
 
-**Uninstall:** `cd ~/matrix && sudo docker compose down`, then `sudo tailscale serve --https=443 off`
-(Tailscale mode) or close ports 80/443 again (public mode), then delete the directory. Also end the bridge's session in Instagram (see below).
+**Uninstall:** `cd ~/matrix && sudo docker compose down && sudo tailscale serve --https=443 off`,
+then delete the directory. Also end the bridge's session in Instagram (see below).
 
 ---
 
@@ -218,11 +203,9 @@ trademarks belong to their owners.
 - **Don't** paste your cURL command, cookies, `sessionid`, `admin-password`, `.env` or any
   `*.yaml` from the install dir anywhere except the bridge bot: no issues, chats, screenshots, AI tools or git commits.
 - **Don't** commit your install directory to git. Keep it separate from this repo.
-- **Don't** open ports 8008, 8448, 29330 or 5432, ever. In public mode only 80/443 go through Caddy.
-- **Don't** turn on open registration (`enable_registration`). In public mode, strangers would
-  sign up within hours.
-- **Don't** use public mode with a weak or reused Matrix password, or ignore updates. It's
-  internet-facing.
+- **Don't** expose the server to the public internet: no opening ports 8008, 8448, 29330 or 5432,
+  no port forwarding, no reverse proxy in front of it, unless you really know how to harden a public Matrix server.
+- **Don't** turn on open registration (`enable_registration`).
 - **Don't** use `tailscale funnel`. Funnel makes the server public. Use `serve` only.
 - **Don't** spam, mass-DM, scrape, or automate messages through the bridge. That's the
   fastest way to a ban, and it may break the law.
@@ -236,7 +219,7 @@ trademarks belong to their owners.
 |---|---|
 | Leaked cookies / cURL command (wrong chat, AI tool, issue, screenshot, clipboard) | Someone else is **logged into your Instagram, skipping 2FA**: reads your DMs, posts, locks you out. See [Pasting the cURL safely](#pasting-the-curl--cookies-safely) |
 | Leaked `admin-password` or `.env` | Full access to your bridged messages and database |
-| Wrong ports opened / open registration / weak password in public mode | Strangers create accounts, abuse your server, attack it; your IP gets flagged |
+| Server exposed publicly / ports opened / open registration | Strangers create accounts, abuse your server, attack it; your IP gets flagged |
 | Server compromised | All bridged messages and your Instagram session stolen |
 | Spamming or automating via the bridge | Fast account restriction or permanent ban |
 | No backups | Chat history and server signing keys gone for good |

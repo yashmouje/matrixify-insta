@@ -9,7 +9,6 @@ SERVER_NAME=""
 MX_USER="${USER:-admin}"
 PORT=8008
 SERVE=1
-PUBLIC=0
 IG_IMAGE="dock.mau.dev/mautrix/meta:ig-v26.11"
 SYNAPSE_IMAGE="matrixdotorg/synapse:v1.167.0"
 
@@ -21,8 +20,7 @@ Usage: ./setup.sh [options]
   --user NAME          Matrix admin username to create (default: \$USER)
   --port N             local port for Synapse (default: 8008)
   --ig-image IMAGE     Instagram bridge image (default: $IG_IMAGE)
-  --no-serve           don't run 'tailscale serve' (put your own reverse proxy in front)
-  --public DOMAIN      no Tailscale: serve publicly at https://DOMAIN via Caddy (opens ports 80/443)
+  --no-serve           don't run 'tailscale serve' (advanced: bring your own proxy, at your own risk)
 EOF
 }
 
@@ -34,7 +32,6 @@ while [[ $# -gt 0 ]]; do
     --port) PORT="$2"; shift 2;;
     --ig-image) IG_IMAGE="$2"; shift 2;;
     --no-serve) SERVE=0; shift;;
-    --public) SERVER_NAME="$2"; PUBLIC=1; SERVE=0; shift 2;;
     -h|--help) usage; exit 0;;
     *) echo "Unknown option: $1"; usage; exit 1;;
   esac
@@ -57,23 +54,12 @@ if [[ -z "$SERVER_NAME" ]]; then
   [[ -n "$SERVER_NAME" ]] || die "couldn't read Tailscale DNS name (is MagicDNS on?)"
 fi
 
-if [[ $PUBLIC -eq 1 ]]; then
-  [[ "$SERVER_NAME" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "--public needs a domain like matrix.example.com"
-  MYIP="$(curl -fs4 https://ifconfig.me || true)"
-  DNSIP="$(python3 -c 'import socket,sys; print(socket.gethostbyname(sys.argv[1]))' "$SERVER_NAME" 2>/dev/null || true)"
-  if [[ -z "$DNSIP" || "$DNSIP" != "$MYIP" ]]; then
-    echo "WARNING: $SERVER_NAME resolves to '${DNSIP:-nothing}', this server is '${MYIP:-unknown}'."
-    echo "         Caddy can't get an HTTPS certificate until the DNS A record points here."
-  fi
-fi
-
 [[ -e "$DIR/synapse/homeserver.yaml" ]] && die "$DIR already has an install. Pick another --dir or remove it."
 
 say "Installing to $DIR as server '$SERVER_NAME', admin @$MX_USER:$SERVER_NAME"
 mkdir -p "$DIR"/{synapse,postgres,instagram}
 chmod 700 "$DIR"
 cp "$HERE/docker-compose.yml" "$DIR/"
-if [[ $PUBLIC -eq 1 ]]; then cp "$HERE/Caddyfile" "$DIR/"; mkdir -p "$DIR"/caddy/{data,config}; fi
 cd "$DIR"
 
 PGPW="$(openssl rand -hex 24)"
@@ -84,7 +70,6 @@ IG_IMAGE=$IG_IMAGE
 SYNAPSE_IMAGE=$SYNAPSE_IMAGE
 SERVER_NAME=$SERVER_NAME
 E
-[[ $PUBLIC -eq 1 ]] && echo "COMPOSE_PROFILES=public" >> .env
 chmod 600 .env
 DC="$SUDO docker compose"
 
@@ -214,20 +199,6 @@ $(printf '\033[1;32mDone.\033[0m')
   Password:    in $DIR/admin-password   (cat it, then change it in your client)
   Bridge bot:  @instagrambot:$SERVER_NAME   (send: login instagram)
 EOF
-if [[ $PUBLIC -eq 1 ]]; then
-  cat <<EOF
-
-  PUBLIC MODE: finish these yourself, then Caddy fetches the certificate automatically.
-    1. DNS: an A record for $SERVER_NAME pointing to this server's public IP.
-    2. Cloud firewall (e.g. OCI security list / AWS security group): allow TCP 80, TCP+UDP 443.
-       Docker-published ports usually bypass the host firewall (iptables/ufw), so the cloud
-       firewall is the real gate. Open ONLY 80 and 443. Never 8008, 8448, 29330 or 5432.
-    3. BEFORE opening them, check for other containers published on 0.0.0.0, which
-       would become public too:
-         sudo docker ps --format '{{.Names}}  {{.Ports}}' | grep 0.0.0.0
-    Check it: curl https://$SERVER_NAME/_matrix/client/versions
-EOF
-fi
 if [[ $SERVE -eq 1 && $SERVED -eq 0 ]]; then
   cat <<EOF
 
